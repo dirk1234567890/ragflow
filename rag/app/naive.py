@@ -564,23 +564,24 @@ def chunk(filename, binary=None, from_page=0, to_page=100000,
 
     is_root = kwargs.get("is_root", True)
     embed_res = []
-    if is_root:
-        # Only extract embedded files at the root call
-        embeds = []
-        if binary is not None:
+    if is_root and binary is not None:
+        # Only extract embedded files at the root call and when binary data is available
+        try:
             embeds = extract_embed_file(binary)
-        else:
-            raise Exception("Embedding extraction from file path is not supported.")
-
-        # Recursively chunk each embedded file and collect results
-        for embed_filename, embed_bytes in embeds:
-            try:
-                sub_res = chunk(embed_filename, binary=embed_bytes, lang=lang, callback=callback, is_root=False, **kwargs) or []
-                embed_res.extend(sub_res)
-            except Exception as e:
-                if callback:
-                    callback(0.05, f"Failed to chunk embed {embed_filename}: {e}")
-                continue
+            # Recursively chunk each embedded file and collect results
+            for embed_filename, embed_bytes in embeds:
+                try:
+                    sub_res = chunk(embed_filename, binary=embed_bytes, lang=lang, callback=callback, is_root=False, **kwargs) or []
+                    embed_res.extend(sub_res)
+                except Exception as e:
+                    if callback:
+                        callback(0.05, f"Failed to chunk embed {embed_filename}: {e}")
+                    continue
+        except Exception as e:
+            # Log the error but don't fail the entire chunking process
+            if callback:
+                callback(0.01, f"Warning: Could not extract embedded files: {e}")
+            # Continue with normal processing
 
     if re.search(r"\.docx$", filename, re.IGNORECASE):
         callback(0.1, "Start to parse.")

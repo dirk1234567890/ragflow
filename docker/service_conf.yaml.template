@@ -36,7 +36,8 @@ user_default_llm:
   default_models:
     embedding_model:
       api_key: 'xxx'
-      base_url: 'http://${TEI_HOST}:80'
+      base_url: 'http://30.16.114.11:11434'
+      model_name: 'quentinz/bge-large-zh-v1.5:f16'
 # postgres:
 #   name: '${POSTGRES_DBNAME:-rag_flow}'
 #   user: '${POSTGRES_USER:-rag_flow}'

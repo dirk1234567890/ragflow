@@ -34,7 +34,7 @@ from common.float_utils import get_float
 from common import settings
 from common.constants import PAGERANK_FLD, TAG_FLD
 
-ATTEMPT_TIME = 2
+ATTEMPT_TIME = 5  # Increased from 2 to 5 for better reliability
 
 logger = logging.getLogger('ragflow.es_conn')
 
@@ -76,7 +76,10 @@ class ESConnection(DocStoreConnection):
             basic_auth=(settings.ES["username"], settings.ES[
                 "password"]) if "username" in settings.ES and "password" in settings.ES else None,
             verify_certs= settings.ES.get("verify_certs", False),
-            timeout=600 )
+            timeout=600,
+            max_retries=3,
+            retry_on_timeout=True,
+            request_timeout=60 )
         if self.es:
             self.info = self.es.info()
             return True
@@ -302,7 +305,7 @@ class ESConnection(DocStoreConnection):
             operations.append(d_copy)
 
         res = []
-        for _ in range(ATTEMPT_TIME):
+        for attempt in range(ATTEMPT_TIME):
             try:
                 res = []
                 r = self.es.bulk(index=(indexName), operations=operations,
@@ -315,14 +318,16 @@ class ESConnection(DocStoreConnection):
                         if action in item and "error" in item[action]:
                             res.append(str(item[action]["_id"]) + ":" + str(item[action]["error"]))
                 return res
-            except ConnectionTimeout:
-                logger.exception("ES request timeout")
-                time.sleep(3)
-                self._connect()
-                continue
-            except Exception as e:
+            except (ConnectionTimeout, ConnectionError, Exception) as e:
+                if "Connection refused" in str(e) or "Connection error" in str(e) or isinstance(e, ConnectionTimeout):
+                    logger.warning(f"ES connection issue (attempt {attempt+1}/{ATTEMPT_TIME}): {e}")
+                    time.sleep(5)  # Increased sleep time
+                    self._connect()
+                    if attempt < ATTEMPT_TIME - 1:  # Don't continue on last attempt
+                        continue
                 res.append(str(e))
-                logger.warning("ESConnection.insert got exception: " + str(e))
+                logger.error("ESConnection.insert got exception: " + str(e))
+                break
 
         return res
 
